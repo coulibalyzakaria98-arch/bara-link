@@ -1,0 +1,297 @@
+// Bara Link — Schéma de base de données (Version 1)
+// Connecter les talents, créer des opportunités.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ─────────────────────────────────────────────────────────────
+// Enums
+// ─────────────────────────────────────────────────────────────
+
+enum Role {
+  JEUNE
+  ENTREPRISE
+  ENTREPRENEUR
+  INVESTISSEUR
+  MENTOR
+  ADMIN
+}
+
+enum Gender {
+  HOMME
+  FEMME
+  AUTRE
+}
+
+enum EducationLevel {
+  AUCUN
+  CEPE
+  BEPC
+  BAC
+  BTS
+  LICENCE
+  MASTER
+  DOCTORAT
+}
+
+enum ContractType {
+  CDI
+  CDD
+  STAGE
+  ALTERNANCE
+  FREELANCE
+  INTERIM
+}
+
+enum JobStatus {
+  BROUILLON
+  PUBLIEE
+  FERMEE
+}
+
+enum ApplicationStatus {
+  ENVOYEE
+  VUE
+  PRESELECTION
+  ENTRETIEN
+  ACCEPTEE
+  REFUSEE
+}
+
+enum VerificationStatus {
+  EN_ATTENTE
+  VERIFIEE
+  REJETEE
+}
+
+enum NotificationType {
+  NOUVELLE_OFFRE
+  CANDIDATURE
+  REPONSE_CANDIDATURE
+  ENTRETIEN
+  MENTORAT
+  FORMATION
+  SYSTEME
+}
+
+// ─────────────────────────────────────────────────────────────
+// Compte utilisateur (authentification)
+// ─────────────────────────────────────────────────────────────
+
+model User {
+  id            String    @id @default(cuid())
+  email         String    @unique
+  passwordHash  String
+  role          Role      @default(JEUNE)
+  emailVerified Boolean   @default(false)
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  // Profils spécifiques au rôle (1-1)
+  youth        YouthProfile?
+  company      CompanyProfile?
+  entrepreneur EntrepreneurProfile?
+  investor     InvestorProfile?
+  mentor       MentorProfile?
+
+  applications  Application[]
+  savedJobs     SavedJob[]
+  notifications Notification[]
+
+  @@index([role])
+}
+
+// ─────────────────────────────────────────────────────────────
+// Profils par type d'utilisateur
+// ─────────────────────────────────────────────────────────────
+
+model YouthProfile {
+  id             String          @id @default(cuid())
+  userId         String          @unique
+  user           User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  firstName      String
+  lastName       String
+  photoUrl       String?
+  birthDate      DateTime?
+  gender         Gender?
+  location       String?
+  phone          String?
+  educationLevel EducationLevel?
+  headline       String? // Titre professionnel court
+  bio            String?
+  skills         String[]        @default([])
+  languages      String[]        @default([])
+  certifications String[]        @default([])
+  experiences    Json? // [{ title, company, start, end, description }]
+  availability   String? // ex: "Immédiate", "Dans 1 mois"
+  expectedSalary Int?
+  cvUrl          String?
+  employability  Int? // Score d'employabilité (0-100), calculé par l'IA en V2
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+}
+
+model CompanyProfile {
+  id                 String             @id @default(cuid())
+  userId             String             @unique
+  user               User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name               String
+  logoUrl            String?
+  sector             String?
+  description        String?
+  website            String?
+  location           String?
+  phone              String?
+  size               String? // ex: "1-10", "11-50"
+  verificationStatus VerificationStatus @default(EN_ATTENTE)
+  jobs               Job[]
+  createdAt          DateTime           @default(now())
+  updatedAt          DateTime           @updatedAt
+}
+
+model EntrepreneurProfile {
+  id             String   @id @default(cuid())
+  userId         String   @unique
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  firstName      String
+  lastName       String
+  photoUrl       String?
+  projectName    String?
+  sector         String?
+  problem        String?
+  solution       String?
+  targetMarket   String?
+  businessModel  String?
+  fundingNeed    Int?
+  pitchDeckUrl   String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+}
+
+model InvestorProfile {
+  id            String   @id @default(cuid())
+  userId        String   @unique
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name          String
+  photoUrl      String?
+  organization  String?
+  sectors       String[] @default([])
+  ticketMin     Int?
+  ticketMax     Int?
+  bio           String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+}
+
+model MentorProfile {
+  id            String   @id @default(cuid())
+  userId        String   @unique
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  firstName     String
+  lastName      String
+  photoUrl      String?
+  expertise     String[] @default([])
+  bio           String?
+  availability  String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+}
+
+// ─────────────────────────────────────────────────────────────
+// Offres d'emploi & candidatures
+// ─────────────────────────────────────────────────────────────
+
+model Job {
+  id           String        @id @default(cuid())
+  companyId    String
+  company      CompanyProfile @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  title        String
+  description  String
+  sector       String?
+  location     String?
+  contractType ContractType  @default(CDI)
+  remote       Boolean       @default(false)
+  salaryMin    Int?
+  salaryMax    Int?
+  skills       String[]      @default([])
+  status       JobStatus     @default(PUBLIEE)
+  publishedAt  DateTime      @default(now())
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+
+  applications Application[]
+  savedBy      SavedJob[]
+
+  @@index([status])
+  @@index([sector])
+  @@index([location])
+}
+
+model Application {
+  id          String            @id @default(cuid())
+  jobId       String
+  job         Job               @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  applicantId String
+  applicant   User              @relation(fields: [applicantId], references: [id], onDelete: Cascade)
+  coverLetter String?
+  cvUrl       String?
+  matchScore  Int? // Score de compatibilité IA (V2)
+  status      ApplicationStatus @default(ENVOYEE)
+  createdAt   DateTime          @default(now())
+  updatedAt   DateTime          @updatedAt
+
+  @@unique([jobId, applicantId])
+  @@index([applicantId])
+  @@index([jobId])
+}
+
+model SavedJob {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  jobId     String
+  job       Job      @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@unique([userId, jobId])
+}
+
+// ─────────────────────────────────────────────────────────────
+// Notifications
+// ─────────────────────────────────────────────────────────────
+
+model Notification {
+  id        String           @id @default(cuid())
+  userId    String
+  user      User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type      NotificationType @default(SYSTEME)
+  title     String
+  body      String?
+  link      String?
+  read      Boolean          @default(false)
+  createdAt DateTime         @default(now())
+
+  @@index([userId, read])
+}
+
+// ─────────────────────────────────────────────────────────────
+// Catalogue de formations (base pour V2)
+// ─────────────────────────────────────────────────────────────
+
+model Formation {
+  id          String   @id @default(cuid())
+  title       String
+  provider    String?
+  sector      String?
+  level       String?
+  description String?
+  url         String?
+  imageUrl    String?
+  createdAt   DateTime @default(now())
+}
